@@ -105,13 +105,3 @@ The Dockerfile serves the application on port **7860**. After training, deploy t
 ## Interpreting the heatmap
 
 Rows represent generated French tokens; columns represent English source tokens. More intense cells correspond to higher attention probability. Attention shows what the model weights at each decoding step; it is **not a definitive explanation of why the translation was produced**.
-
-## Assignment completion checklist
-
-- [x] Recurrent encoder–decoder with attention
-- [x] Interactive heatmap with attention-head switching
-- [x] API and container configuration
-- [x] Automated tests and documentation
-- [ ] Document completed training on 10,000+ real parallel pairs
-- [ ] Include a trained model checkpoint
-- [ ] Deploy a functioning public URL

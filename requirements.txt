@@ -1,0 +1,5 @@
+torch>=2.1
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+sacrebleu>=2.4

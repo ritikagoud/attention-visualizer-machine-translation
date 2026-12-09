@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention Visualizer | English to French</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#172536;background:#f2f5fa}
+*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:30px auto;padding:28px}
+h1{font-size:clamp(26px,4vw,44px);margin-bottom:8px}.sub{color:#546679;max-width:68ch;line-height:1.6}
+form{display:flex;gap:12px;flex-wrap:wrap;margin:25px 0}
+input{flex:1;min-width:240px;font:inherit;padding:13px;border:1px solid #bac7d2;border-radius:10px}
+button{font:inherit;cursor:pointer;padding:12px 20px;border:1px solid #bec9d7;border-radius:10px;background:white}
+button.primary,.active{background:#163f4d!important;color:white!important}
+section{background:white;border-radius:15px;padding:20px;margin-top:20px;box-shadow:0 5px 23px #192e4210}
+#translation{font-size:25px;font-weight:600;line-height:1.9}
+.token{padding:4px;border-radius:5px;cursor:help}.token:hover,.selected{background:#ffe8a1}
+#heads{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}
+.scroll{overflow-x:auto}table{border-collapse:separate;border-spacing:3px;margin:auto}
+th{font-weight:500;min-width:33px;text-align:center}thead th{height:96px;vertical-align:bottom}
+thead th span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);padding:6px}
+td{width:38px;height:38px;min-width:38px;text-align:center;border-radius:4px;cursor:crosshair;font-size:11px}
+td:hover{outline:2px solid #f4a300}.legend{font-size:13px;color:#64748b}
+#error{color:#b91c1c}.muted{color:#64748b}
+@media(prefers-color-scheme:dark){:root{color:#e7eef6;background:#101925}section{background:#1d2b39}input,button{background:#263748;color:#e7eef6;border-color:#485a6b}}
+</style>
+</head>
+<body><main>
+<h1>What is the model looking at?</h1>
+<p class="sub">Explore English → French translation using multi-head additive attention. Enter an English sentence, switch between attention heads, and hover over a cell to inspect source–target alignment.</p>
+<form id="form"><input id="text" maxlength="200" aria-label="English sentence" value="i am very tired today ." required>
+<button id="submit" class="primary" type="submit">Translate</button></form>
+<p id="error" role="alert"></p>
+<section id="result" hidden>
+<div class="muted">Generated French translation</div><div id="translation"></div>
+<p id="unknown" class="muted"></p>
+<div id="heads" role="group" aria-label="Attention heads"></div>
+<div class="scroll"><table id="heatmap" aria-label="Source target attention heatmap"></table></div>
+<p class="legend">Columns = English source tokens; rows = generated French tokens. Darker cells indicate more attention. Each row sums to approximately 1.</p>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+let current=null,selected="mean";
+const escapeHTML=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function matrix(){
+ const a=current.attention;
+ if(selected!=="mean")return a[Number(selected)];
+ return a[0].map((row,t)=>row.map((_,s)=>a.reduce((v,h)=>v+h[t][s],0)/a.length));
+}
+function render(){
+ const data=current,src=data.source_tokens,tgt=data.target_tokens,w=matrix();
+ el("translation").innerHTML=tgt.map((token,i)=>'<span class="token" data-target="'+i+'">'+escapeHTML(token)+'</span>').join(" ");
+ el("heads").replaceChildren();
+ [["mean","Mean of all heads"],...Array.from({length:data.num_heads},(_,i)=>[String(i),"Head "+(i+1)])].forEach(([id,label])=>{
+  const b=document.createElement("button");b.type="button";b.textContent=label;
+  if(id===selected)b.className="active";
+  b.onclick=()=>{selected=id;render()};el("heads").append(b);
+ });
+ let html="<thead><tr><th></th>"+src.map(s=>"<th><span>"+escapeHTML(s)+"</span></th>").join("")+"</tr></thead><tbody>";
+ w.forEach((row,t)=>{html+="<tr><th>"+escapeHTML(tgt[t])+"</th>";
+ row.forEach((weight,s)=>{
+  const alpha=(.06+Math.max(0,Math.min(1,weight))*.94).toFixed(3);
+  html+='<td data-target="'+t+'" data-source="'+s+'" title="'+escapeHTML(tgt[t])+" → "+escapeHTML(src[s])+": "+weight.toFixed(3)+'" style="background:rgba(11,127,125,'+alpha+')">'+(weight>=.10?weight.toFixed(2):"")+"</td>";
+ });html+="</tr>"});html+="</tbody>";
+ el("heatmap").innerHTML=html;
+ el("unknown").textContent=data.unknown_tokens?.length?"Unknown input words: "+data.unknown_tokens.join(", "):"";
+ el("result").hidden=false;
+}
+el("heatmap").addEventListener("mouseover",e=>{
+ const td=e.target.closest("td[data-target]");if(!td)return;
+ document.querySelectorAll(".token").forEach(x=>x.classList.toggle("selected",x.dataset.target===td.dataset.target));
+});
+el("heatmap").addEventListener("mouseleave",()=>document.querySelectorAll(".token").forEach(x=>x.classList.remove("selected")));
+el("form").addEventListener("submit",async e=>{
+ e.preventDefault();el("error").textContent="";el("submit").disabled=true;
+ try{
+  const response=await fetch("/api/translate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:el("text").value})});
+  if(!response.ok){const err=await response.json();throw Error(err.detail||"Translation failed");}
+  current=await response.json();selected="mean";render();
+ }catch(err){el("error").textContent="Unable to translate: "+err.message+". Ensure the trained checkpoint is available on the server."}
+ finally{el("submit").disabled=false;}
+});
+</script>
+</body></html>
